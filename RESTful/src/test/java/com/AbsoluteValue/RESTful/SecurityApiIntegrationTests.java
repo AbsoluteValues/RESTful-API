@@ -2,6 +2,7 @@ package com.AbsoluteValue.RESTful;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -27,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -51,6 +53,10 @@ class SecurityApiIntegrationTests extends JwtIntegrationTestSupport {
 
     @Autowired
     private JwtProperties jwtProperties;
+
+    @Autowired
+    @Qualifier("jwtDecoder")
+    private JwtDecoder accessTokenDecoder;
 
     @Autowired
     @Qualifier("refreshTokenDecoder")
@@ -93,14 +99,14 @@ class SecurityApiIntegrationTests extends JwtIntegrationTestSupport {
                 .andExpect(header().string("Pragma", "no-cache"))
                 .andReturn();
 
-        String accessToken = objectMapper.readTree(result.getResponse().getContentAsString())
-                .get("accessToken")
-                .asText();
-        JsonNode jwtHeader = objectMapper.readTree(
-                java.util.Base64.getUrlDecoder().decode(accessToken.substring(0, accessToken.indexOf('.')))
-        );
-        assertEquals("RS256", jwtHeader.get("alg").asText());
-        assertEquals("test-key-1", jwtHeader.get("kid").asText());
+        JsonNode tokens = objectMapper.readTree(result.getResponse().getContentAsString());
+        Jwt access = accessTokenDecoder.decode(tokens.get("accessToken").asText());
+        Jwt refresh = refreshTokenDecoder.decode(tokens.get("refreshToken").asText());
+        assertEquals("RS256", access.getHeaders().get("alg"));
+        assertEquals("test-key-1", access.getHeaders().get("kid"));
+        assertEquals(access.getIssuedAt(), refresh.getIssuedAt());
+        assertEquals(access.getIssuedAt().plus(jwtProperties.accessTokenExpiration()), access.getExpiresAt());
+        assertEquals(refresh.getIssuedAt().plus(jwtProperties.refreshTokenExpiration()), refresh.getExpiresAt());
     }
 
     @Test
@@ -139,6 +145,16 @@ class SecurityApiIntegrationTests extends JwtIntegrationTestSupport {
         JsonNode refreshedJson = objectMapper.readTree(refreshResult.getResponse().getContentAsString());
         String rotatedRefreshToken = refreshedJson.get("refreshToken").asText();
         assertNotEquals(original.refreshToken(), rotatedRefreshToken);
+
+        Jwt originalRefresh = refreshTokenDecoder.decode(original.refreshToken());
+        Jwt rotatedRefresh = refreshTokenDecoder.decode(rotatedRefreshToken);
+        String familyId = originalRefresh.getClaimAsString(JwtConfig.FAMILY_ID_CLAIM);
+        assertNotNull(familyId);
+        assertTrue(!familyId.isBlank());
+        assertEquals(familyId, rotatedRefresh.getClaimAsString(JwtConfig.FAMILY_ID_CLAIM));
+        assertNotNull(originalRefresh.getId());
+        assertNotNull(rotatedRefresh.getId());
+        assertNotEquals(originalRefresh.getId(), rotatedRefresh.getId());
 
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType("application/json")

@@ -51,22 +51,26 @@ public class JwtConfig {
 
         List<JWK> keys = new ArrayList<>();
         for (int index = 0; index < properties.publicKeyLocations().size(); index++) {
-            RSAPublicKey publicKey;
-            try (InputStream input = properties.publicKeyLocations().get(index).getInputStream()) {
-                publicKey = RsaKeyConverters.x509().convert(input);
-            }
-            RSAKey.Builder builder = new RSAKey.Builder(publicKey)
-                    .keyID(properties.publicKeyIds().get(index))
-                    .algorithm(JWSAlgorithm.RS256);
-            if (properties.keyId().equals(properties.publicKeyIds().get(index))) {
-                if (!privateKey.getModulus().equals(publicKey.getModulus())) {
-                    throw new IllegalArgumentException("JWT signing private key does not match its public key");
-                }
-                builder.privateKey(privateKey);
-            }
-            keys.add(builder.build());
+            keys.add(buildJwk(properties, privateKey, index));
         }
         return new ImmutableJWKSet<>(new JWKSet(keys));
+    }
+
+    private RSAKey buildJwk(JwtProperties properties, RSAPrivateKey privateKey, int index) throws IOException {
+        RSAPublicKey publicKey;
+        try (InputStream input = properties.publicKeyLocations().get(index).getInputStream()) {
+            publicKey = RsaKeyConverters.x509().convert(input);
+        }
+        RSAKey.Builder builder = new RSAKey.Builder(publicKey)
+                .keyID(properties.publicKeyIds().get(index))
+                .algorithm(JWSAlgorithm.RS256);
+        if (properties.keyId().equals(properties.publicKeyIds().get(index))) {
+            if (!privateKey.getModulus().equals(publicKey.getModulus())) {
+                throw new IllegalArgumentException("JWT signing private key does not match its public key");
+            }
+            builder.privateKey(privateKey);
+        }
+        return builder.build();
     }
 
     @Bean

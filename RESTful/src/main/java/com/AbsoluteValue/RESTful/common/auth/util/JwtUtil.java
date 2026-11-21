@@ -46,40 +46,24 @@ public class JwtUtil {
         Instant refreshExpiresAt = now.plus(properties.refreshTokenExpiration());
         String accessTokenId = UUID.randomUUID().toString();
         String refreshTokenId = UUID.randomUUID().toString();
-        String familyId = refreshTokenFamilyId == null ? UUID.randomUUID().toString() : refreshTokenFamilyId;
+        String familyId = refreshTokenFamilyId;
+        if (familyId == null) {
+            familyId = UUID.randomUUID().toString();
+        }
 
         List<String> authorities = principal.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .toList();
 
-        JwtClaimsSet accessClaims = JwtClaimsSet.builder()
-                .issuer(properties.issuer())
-                .subject(principal.getUsername())
-                .id(accessTokenId)
-                .audience(List.of(properties.audience()))
-                .claim(JwtConfig.TOKEN_TYPE_CLAIM, TokenType.ACCESS.name())
-                .claim(JwtConfig.AUTHORITIES_CLAIM, authorities)
-                .issuedAt(now)
-                .expiresAt(accessExpiresAt)
-                .build();
-
-        JwtClaimsSet refreshClaims = JwtClaimsSet.builder()
-                .issuer(properties.issuer())
-                .subject(principal.getUsername())
-                .id(refreshTokenId)
-                .audience(List.of(properties.audience()))
-                .claim(JwtConfig.TOKEN_TYPE_CLAIM, TokenType.REFRESH.name())
-                .claim(JwtConfig.FAMILY_ID_CLAIM, familyId)
-                .issuedAt(now)
-                .expiresAt(refreshExpiresAt)
-                .build();
+        JwtClaimsSet accessClaims = accessClaims(principal, authorities, accessTokenId, now, accessExpiresAt);
+        JwtClaimsSet refreshClaims = refreshClaims(principal, refreshTokenId, familyId, now, refreshExpiresAt);
 
         JwsHeader headers = JwsHeader.with(SignatureAlgorithm.RS256)
                 .keyId(properties.keyId())
                 .type("JWT")
                 .build();
-        String accessToken = encoder.encode(JwtEncoderParameters.from(headers, accessClaims)).getTokenValue();
-        String refreshToken = encoder.encode(JwtEncoderParameters.from(headers, refreshClaims)).getTokenValue();
+        String accessToken = encode(headers, accessClaims);
+        String refreshToken = encode(headers, refreshClaims);
 
         JwtToken response = new JwtToken(
                 "Bearer",
@@ -90,12 +74,46 @@ public class JwtUtil {
         return new IssuedTokens(response, refreshTokenId, familyId, refreshExpiresAt);
     }
 
+    private JwtClaimsSet accessClaims(UserDetails principal, List<String> authorities, String tokenId,
+                                      Instant issuedAt, Instant expiresAt) {
+        return JwtClaimsSet.builder()
+                .issuer(properties.issuer())
+                .subject(principal.getUsername())
+                .id(tokenId)
+                .audience(List.of(properties.audience()))
+                .claim(JwtConfig.TOKEN_TYPE_CLAIM, TokenType.ACCESS.name())
+                .claim(JwtConfig.AUTHORITIES_CLAIM, authorities)
+                .issuedAt(issuedAt)
+                .expiresAt(expiresAt)
+                .build();
+    }
+
+    private JwtClaimsSet refreshClaims(UserDetails principal, String tokenId, String familyId,
+                                       Instant issuedAt, Instant expiresAt) {
+        return JwtClaimsSet.builder()
+                .issuer(properties.issuer())
+                .subject(principal.getUsername())
+                .id(tokenId)
+                .audience(List.of(properties.audience()))
+                .claim(JwtConfig.TOKEN_TYPE_CLAIM, TokenType.REFRESH.name())
+                .claim(JwtConfig.FAMILY_ID_CLAIM, familyId)
+                .issuedAt(issuedAt)
+                .expiresAt(expiresAt)
+                .build();
+    }
+
+    private String encode(JwsHeader headers, JwtClaimsSet claims) {
+        return encoder.encode(JwtEncoderParameters.from(headers, claims)).getTokenValue();
+    }
+
     public Jwt parseRefreshToken(String token) {
         Jwt jwt = refreshTokenDecoder.decode(token);
         if (jwt.getId() == null || jwt.getId().isBlank()
-                || jwt.getSubject() == null || jwt.getSubject().isBlank()
-                || jwt.getClaimAsString(JwtConfig.FAMILY_ID_CLAIM) == null
-                || jwt.getClaimAsString(JwtConfig.FAMILY_ID_CLAIM).isBlank()) {
+                || jwt.getSubject() == null || jwt.getSubject().isBlank()) {
+            throw new JwtException("Required refresh token claims are missing");
+        }
+        String familyId = jwt.getClaimAsString(JwtConfig.FAMILY_ID_CLAIM);
+        if (familyId == null || familyId.isBlank()) {
             throw new JwtException("Required refresh token claims are missing");
         }
         return jwt;
