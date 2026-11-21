@@ -7,6 +7,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record SecurityProperties(List<String> allowedOrigins) {
 
     public SecurityProperties {
-        allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
+        if (allowedOrigins == null) {
+            allowedOrigins = List.of();
+        } else {
+            allowedOrigins = List.copyOf(allowedOrigins);
+        }
     }
 }
