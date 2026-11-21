@@ -22,19 +22,27 @@ public record JwtProperties(
         @NotNull Duration refreshTokenExpiration
 ) {
     public JwtProperties {
-        publicKeyLocations = publicKeyLocations == null ? List.of() : List.copyOf(publicKeyLocations);
-        publicKeyIds = publicKeyIds == null ? List.of() : List.copyOf(publicKeyIds);
-        if (publicKeyLocations.size() != publicKeyIds.size()) {
+        if (publicKeyLocations != null) {
+            publicKeyLocations = List.copyOf(publicKeyLocations);
+        }
+
+        if (publicKeyIds != null) {
+            publicKeyIds = List.copyOf(publicKeyIds);
+        }
+
+        if (publicKeyLocations != null && publicKeyIds != null && publicKeyLocations.size() != publicKeyIds.size()) {
             throw new IllegalArgumentException("JWT public key locations and key IDs must have the same size");
         }
-        if (keyId != null && !publicKeyIds.contains(keyId)) {
+
+        if (keyId != null && publicKeyIds != null && !publicKeyIds.contains(keyId)) {
             throw new IllegalArgumentException("JWT signing key ID must be included in the public key IDs");
         }
-        if (accessTokenExpiration != null && (accessTokenExpiration.isZero() || accessTokenExpiration.isNegative())) {
+
+        if (accessTokenExpiration != null && !accessTokenExpiration.isPositive()) {
             throw new IllegalArgumentException("Access token expiration must be positive");
         }
-        if (refreshTokenExpiration != null
-                && (refreshTokenExpiration.isZero() || refreshTokenExpiration.isNegative())) {
+
+        if (refreshTokenExpiration != null && !refreshTokenExpiration.isPositive()) {
             throw new IllegalArgumentException("Refresh token expiration must be positive");
         }
     }
