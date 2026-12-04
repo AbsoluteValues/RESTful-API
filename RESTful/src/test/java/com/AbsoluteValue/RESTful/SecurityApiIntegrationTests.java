@@ -16,8 +16,6 @@ import com.AbsoluteValue.RESTful.common.auth.properties.JwtProperties;
 import com.AbsoluteValue.RESTful.common.auth.token.TokenType;
 import com.AbsoluteValue.RESTful.common.config.JwtConfig;
 import com.AbsoluteValue.RESTful.user.repository.UserRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,6 +36,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
